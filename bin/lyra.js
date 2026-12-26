@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { execSync } = require('child_process');
-const { c, banner } = require('../lib/ui');
+const { c, line, banner, section, status } = require('../lib/ui');
 
 const TOOLS_DIR = path.join(__dirname, '..', 'tools');
 
@@ -33,7 +33,7 @@ const loadTools = () => {
                         run: mod.run
                     });
                 } catch (err) {
-                    console.log(`  ${c.yellow}[!] Skipped broken tool (${entry.name}): ${err.message}${c.reset}`);
+                    status.warn(`Skipped ${entry.name}: ${err.message}`);
                 }
             }
         }
@@ -55,12 +55,19 @@ const main = async () => {
     const args = process.argv.slice(2);
     const tools = loadTools();
 
+    // Direct CLI mode: e.g., `lyra pass`, `lyra scan https://...`, `lyra update`
     if (args.length > 0) {
         const cmd = args[0].toLowerCase();
         if (cmd === 'update') {
-            console.log(`\n  ${c.cyan}[*] Checking for updates...${c.reset}`);
-            execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
-            console.log(`  ${c.green}[✓] Lyra Toolbox is up to date!${c.reset}\n`);
+            console.log('');
+            status.info('Checking GitHub for updates...');
+            try {
+                execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
+                status.ok('Lyra Toolbox is up to date!');
+            } catch (e) {
+                status.err(`Update failed: ${e.message}`);
+            }
+            console.log('');
             return;
         }
 
@@ -69,8 +76,9 @@ const main = async () => {
             await runTool(matched, args.slice(1), null);
             return;
         } else {
-            console.log(`\n  ${c.red}[✗] Unknown command:${c.reset} ${cmd}`);
-            console.log(`  ${c.gray}Available:${c.reset} ${tools.map(t => t.command).join(', ')}, update\n`);
+            console.log('');
+            status.err(`Unknown command: ${cmd}`);
+            console.log(`  ${c.gray}Commands: ${tools.map(t => t.command).join(', ')}, update${c.reset}\n`);
             return;
         }
     }
@@ -80,38 +88,43 @@ const main = async () => {
 
     while (true) {
         console.clear();
-        if (typeof banner === 'function') banner();
-        else if (banner) console.log(banner);
+        banner();
 
         if (tools.length === 0) {
-            console.log(`  ${c.yellow}[!] No tools found in tools/ directory.${c.reset}\n`);
+            status.warn('No tools found in tools/ directory.\n');
         } else {
             let currentCat = '';
             tools.forEach((tool, idx) => {
                 if (tool.category !== currentCat) {
+                    if (currentCat !== '') console.log('');
                     currentCat = tool.category;
-                    console.log(`  ${c.yellow}── ${currentCat} ──────────────────────────────────────${c.reset}`);
+                    section(currentCat);
                 }
-                console.log(`  ${c.cyan}[${idx + 1}]${c.reset} ${c.white}${tool.name.padEnd(20)}${c.reset} ${c.gray}${tool.desc}${c.reset}`);
+                console.log(`  ${c.cyan}${c.bold}[${idx + 1}]${c.reset} ${c.white}${tool.name}${c.reset}`);
+                console.log(`      ${c.gray}${tool.desc}${c.reset}`);
             });
         }
 
-        console.log(`\n  ${c.green}[U]${c.reset} Update Toolbox`);
-        console.log(`  ${c.red}[0]${c.reset} Exit\n`);
+        console.log('');
+        console.log(line('─', c.gray));
+        console.log(`  ${c.green}[U]${c.reset} Update    ${c.red}[0]${c.reset} Exit`);
+        console.log('');
 
         const input = (await ask(`  ${c.cyan}lyra ❯ ${c.reset}`)).trim().toLowerCase();
 
         if (input === '0' || input === 'exit' || input === 'q') {
-            console.log(`\n  ${c.gray}Goodbye!${c.reset}\n`);
+            console.log(`\n  ${c.gray}Session closed.${c.reset}\n`);
             rl.close();
             break;
         }
 
         if (input === 'u' || input === 'update') {
+            console.log('');
             try {
                 execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
+                status.ok('Update complete.');
             } catch (e) {
-                console.log(`\n  ${c.red}[✗] Update failed:${c.reset} ${e.message}`);
+                status.err(`Update failed: ${e.message}`);
             }
             await ask(`\n  ${c.gray}Press Enter to continue...${c.reset}`);
             continue;
@@ -120,15 +133,16 @@ const main = async () => {
         const num = parseInt(input, 10);
         if (!isNaN(num) && num >= 1 && num <= tools.length) {
             const selected = tools[num - 1];
+            console.clear();
             try {
                 await runTool(selected, [], ask);
             } catch (err) {
-                console.log(`\n  ${c.red}[✗] Tool error:${c.reset} ${err.message}`);
+                status.err(`Tool error: ${err.message}`);
             }
             await ask(`\n  ${c.gray}Press Enter to return to menu...${c.reset}`);
         } else {
-            console.log(`\n  ${c.red}[!] Invalid selection.${c.reset}`);
-            await new Promise(r => setTimeout(r, 800));
+            status.err('Invalid selection.');
+            await new Promise(r => setTimeout(r, 700));
         }
     }
 };
