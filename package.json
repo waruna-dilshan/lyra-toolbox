@@ -1,7 +1,7 @@
 {
   "name": "lyra-toolbox",
   "version": "2.0.0",
-  "description": "All-in-one modular Termux CLI Toolbox with Cyber UI & Web Tools by Lyra Intelligence",
+  "description": "Lightweight, zero-bloat Termux CLI toolbox for cybersecurity auditing, deep system info, and web utilities by Lyra Intelligence.",
   "main": "bin/lyra.js",
   "bin": {
     "lyra": "./bin/lyra.js"

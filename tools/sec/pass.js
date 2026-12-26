@@ -28,7 +28,6 @@ const calculateEntropy = (length, charsetSize) => {
     return length * Math.log2(charsetSize);
 };
 
-// Fisher-Yates secure shuffle
 const secureShuffle = (arr) => {
     for (let i = arr.length - 1; i > 0; i--) {
         const j = crypto.randomInt(0, i + 1);
@@ -49,22 +48,10 @@ const buildPool = (options, excludeChars = '') => {
     const filter = (str) => str.split('').filter(ch => !excludeSet.has(ch)).join('');
 
     const activePools = [];
-    if (options.upper) {
-        const f = filter(sets.upper);
-        if (f.length > 0) activePools.push(f);
-    }
-    if (options.lower) {
-        const f = filter(sets.lower);
-        if (f.length > 0) activePools.push(f);
-    }
-    if (options.nums) {
-        const f = filter(sets.nums);
-        if (f.length > 0) activePools.push(f);
-    }
-    if (options.syms) {
-        const f = filter(sets.syms);
-        if (f.length > 0) activePools.push(f);
-    }
+    if (options.upper) { const f = filter(sets.upper); if (f.length) activePools.push(f); }
+    if (options.lower) { const f = filter(sets.lower); if (f.length) activePools.push(f); }
+    if (options.nums)  { const f = filter(sets.nums);  if (f.length) activePools.push(f); }
+    if (options.syms)  { const f = filter(sets.syms);  if (f.length) activePools.push(f); }
 
     const fullPool = [...new Set(activePools.join('').split(''))].join('');
     return { activePools, fullPool };
@@ -72,15 +59,11 @@ const buildPool = (options, excludeChars = '') => {
 
 const generateUniquePassword = (length, options, excludeChars = '', noRepeats = true) => {
     const { activePools, fullPool } = buildPool(options, excludeChars);
-
-    if (fullPool.length === 0) {
-        throw new Error('No characters left after applying exclusions.');
-    }
+    if (fullPool.length === 0) throw new Error('No characters left after applying exclusions.');
 
     const passwordChars = [];
     const used = new Set();
 
-    // Ensure at least one character from each selected category
     for (const pool of activePools) {
         if (passwordChars.length >= length) break;
         const available = noRepeats ? pool.split('').filter(ch => !used.has(ch)) : pool.split('');
@@ -91,7 +74,6 @@ const generateUniquePassword = (length, options, excludeChars = '', noRepeats = 
         }
     }
 
-    // Fill the rest
     while (passwordChars.length < length) {
         let candidates = fullPool.split('');
         if (noRepeats && used.size < fullPool.length) {
@@ -116,7 +98,7 @@ const runAnalyzer = async (prompter) => {
     }
 
     console.log('');
-    await progressBar('Analyzing entropy', 1000);
+    await progressBar('Analyzing entropy', 900);
 
     let charset = 0;
     if (/[a-z]/.test(input)) charset += 26;
@@ -126,7 +108,7 @@ const runAnalyzer = async (prompter) => {
 
     const entropy = calculateEntropy(input.length, charset || 1);
     const combinations = Math.pow(charset || 1, input.length);
-    const crackSeconds = combinations / (2 * 1e10); // High-end GPU cluster estimate
+    const crackSeconds = combinations / (2 * 1e10);
 
     let rating = `${c.red}CRITICAL (Weak)${c.reset}`;
     if (entropy >= 80) rating = `${c.green}FORTRESS (Very Strong)${c.reset}`;
@@ -156,7 +138,7 @@ const runGenerator = async (prompter) => {
     if (count > 10) count = 10;
 
     const symRaw = (await prompter.ask(`  ${c.cyan}Include symbols (!@#$...)? (y/n) [default y]: ${c.reset}`)).trim().toLowerCase();
-    const excludeChars = await prompter.ask(`  ${c.cyan}Characters to exclude (e.g. 0O1lI or press Enter): ${c.reset}`);
+    const excludeChars = await prompter.ask(`  ${c.cyan}Characters to exclude (e.g. 0O1lI or Enter): ${c.reset}`);
 
     const options = {
         upper: true,
@@ -173,7 +155,7 @@ const runGenerator = async (prompter) => {
 
     const noRepeats = length <= fullPool.length;
     console.log('');
-    await progressBar('Generating keys ', 900);
+    await progressBar('Generating keys ', 800);
 
     const entropy = calculateEntropy(length, fullPool.length);
     const crackSeconds = Math.pow(fullPool.length, length) / (2 * 1e10);
@@ -191,7 +173,7 @@ const runGenerator = async (prompter) => {
         const pwd = generateUniquePassword(length, options, excludeChars, noRepeats);
         if (!generated.has(pwd)) {
             generated.add(pwd);
-            await typeWrite(`  ${c.green}[${idx}]${c.reset} ${c.bold}${c.white}${pwd}${c.reset}`, 8);
+            await typeWrite(`  ${c.green}[${idx}]${c.reset} ${c.bold}${c.white}${pwd}${c.reset}`, 6);
             idx++;
         }
     }
@@ -199,25 +181,24 @@ const runGenerator = async (prompter) => {
 };
 
 module.exports = {
+    meta: {
+        name: 'PassLab v2.0',
+        command: 'pass',
+        category: 'SEC',
+        desc: 'Unique password generator & strength analyzer'
+    },
     run: async (externalAsk = null) => {
         const prompter = createPrompter(externalAsk);
         try {
-            console.log(`\n  ${c.red}${c.bold}[SEC] PASSCRACK LAB v2.0${c.reset} ${c.gray}(Offline • Zero Data Sent)${c.reset}\n`);
-            console.log(`  ${c.cyan}[1]${c.reset} ${c.white}Generate Strong Unique Passwords${c.reset} ${c.green}[ADVANCED]${c.reset}`);
+            console.log(`\n  ${c.red}${c.bold}[SEC] PASSLAB v2.0${c.reset} ${c.gray}(Offline • Zero Data Sent)${c.reset}\n`);
+            console.log(`  ${c.cyan}[1]${c.reset} ${c.white}Generate Strong Unique Passwords${c.reset}`);
             console.log(`  ${c.cyan}[2]${c.reset} ${c.white}Analyze Password Strength & Crack Time${c.reset}`);
             console.log(`  ${c.yellow}[0]${c.reset} Cancel\n`);
 
             const choice = (await prompter.ask(`  ${c.red}lyra/pass ❯ ${c.reset}`)).trim();
-
-            if (choice === '1') {
-                await runGenerator(prompter);
-            } else if (choice === '2') {
-                await runAnalyzer(prompter);
-            } else if (choice === '0') {
-                return;
-            } else {
-                console.log(`\n  ${c.red}[!] Invalid option.${c.reset}\n`);
-            }
+            if (choice === '1') await runGenerator(prompter);
+            else if (choice === '2') await runAnalyzer(prompter);
+            else if (choice !== '0') console.log(`\n  ${c.red}[!] Invalid option.${c.reset}\n`);
         } catch (err) {
             console.error(`\n  ${c.red}[✗] Error:${c.reset}`, err.message, '\n');
         } finally {

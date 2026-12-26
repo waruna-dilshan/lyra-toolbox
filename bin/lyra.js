@@ -1,230 +1,135 @@
 #!/usr/bin/env node
+
+const fs = require('fs');
+const path = require('path');
 const readline = require('readline');
 const { execSync } = require('child_process');
-const path = require('path');
-const { c, typeWrite, showBanner } = require('../lib/ui');
+const { c, banner } = require('../lib/ui');
 
-const args = process.argv.slice(2);
-const command = args[0];
-const rootDir = path.join(__dirname, '..');
+const TOOLS_DIR = path.join(__dirname, '..', 'tools');
 
-const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout
-});
+const loadTools = () => {
+    const tools = [];
+    if (!fs.existsSync(TOOLS_DIR)) return tools;
 
-const ask = (question) => new Promise(resolve => rl.question(question, resolve));
+    const scanDir = (dir, defaultCategory = 'GENERAL') => {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+            const fullPath = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                scanDir(fullPath, entry.name.toUpperCase());
+            } else if (entry.isFile() && entry.name.endsWith('.js')) {
+                try {
+                    const mod = require(fullPath);
+                    if (typeof mod.run !== 'function') continue;
 
-const pause = async () => {
-    await ask(`\n  ${c.gray}Press [Enter] to continue...${c.reset}`);
-};
-
-const updateToolbox = async () => {
-    console.log('');
-    await typeWrite(`  ${c.cyan}[*] Connecting to GitHub repository...${c.reset}`, 15);
-    try {
-        execSync('git pull origin main', { cwd: rootDir, stdio: 'inherit' });
-        console.log(`\n  ${c.cyan}[*] Syncing dependencies...${c.reset}\n`);
-        execSync('npm install', { cwd: rootDir, stdio: 'inherit' });
-        console.log(`\n  ${c.green}[✓] Update complete! All tools are up to date.${c.reset}`);
-    } catch (err) {
-        console.error(`\n  ${c.red}[✗] Update failed:${c.reset} ${err.message}`);
-    }
-};
-
-// Sub-menus
-const showWebMenu = async () => {
-    while (true) {
-        showBanner();
-        console.log(`  ${c.cyan}${c.bold}WEB & MEDIA TOOLS${c.reset}\n`);
-        console.log(`  ${c.cyan}[1]${c.reset} ${c.white}LyraSnap${c.reset}              ${c.green}[READY]${c.reset}`);
-        console.log(`      ${c.gray}Mobile full-page screenshot + loop guard${c.reset}`);
-        console.log(`  ${c.gray}[2] Webpage to PDF        [SOON]${c.reset}`);
-        console.log(`  ${c.gray}[3] QR Code Generator     [SOON]${c.reset}\n`);
-        console.log(`  ${c.yellow}[0]${c.reset} Back to Main Menu\n`);
-
-        const sub = (await ask(`  ${c.cyan}lyra/web ❯ ${c.reset}`)).trim();
-
-        if (sub === '1') {
-            const url = (await ask(`\n  ${c.cyan}Enter target URL: ${c.reset}`)).trim();
-            if (!url) {
-                console.log(`\n  ${c.yellow}[!] URL cannot be empty.${c.reset}`);
-                await pause();
-                continue;
+                    const baseName = path.basename(entry.name, '.js');
+                    const meta = mod.meta || {};
+                    tools.push({
+                        name: meta.name || baseName.toUpperCase(),
+                        command: (meta.command || baseName).toLowerCase(),
+                        category: (meta.category || defaultCategory).toUpperCase(),
+                        desc: meta.desc || 'Utility module',
+                        run: mod.run
+                    });
+                } catch (err) {
+                    console.log(`  ${c.yellow}[!] Skipped broken tool (${entry.name}): ${err.message}${c.reset}`);
+                }
             }
-            const snapTool = require(path.join(rootDir, 'tools', 'web', 'snap.js'));
-            await snapTool.run([url], ask);
-            await pause();
-        } else if (sub === '2' || sub === '3') {
-            console.log(`\n  ${c.yellow}[!] Coming soon. Run 'lyra update' later.${c.reset}`);
-            await pause();
-        } else if (sub === '0') {
-            return;
-        } else {
-            console.log(`\n  ${c.red}[!] Invalid option. Select 0-3.${c.reset}`);
-            await pause();
         }
+    };
+
+    scanDir(TOOLS_DIR);
+    return tools.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+};
+
+const runTool = async (tool, toolArgs, ask) => {
+    if (tool.run.length >= 2 || tool.command === 'snap' || tool.command === 'scan') {
+        await tool.run(toolArgs, ask);
+    } else {
+        await tool.run(ask);
     }
 };
 
-const showSecMenu = async () => {
-    while (true) {
-        showBanner();
-        console.log(`  ${c.red}${c.bold}CYBER & FUN LAB [SEC]${c.reset} ${c.dim}(100% Safe & Educational)${c.reset}\n`);
-        console.log(`  ${c.red}[1]${c.reset} ${c.white}PassCrack Lab${c.reset}         ${c.green}[READY]${c.reset}`);
-        console.log(`      ${c.gray}Password strength & crack-time simulator${c.reset}`);
-        console.log(`  ${c.red}[2]${c.reset} ${c.white}Matrix Rain${c.reset}           ${c.green}[READY]${c.reset}`);
-        console.log(`      ${c.gray}Green digital code rain animation${c.reset}`);
-        console.log(`  ${c.red}[3]${c.reset} ${c.white}Cyber Sim${c.reset}             ${c.green}[READY]${c.reset}`);
-        console.log(`      ${c.gray}Harmless terminal screen-record demo${c.reset}`);
-        console.log(`  ${c.gray}[4] HTTP Headers Scan     [SOON]${c.reset}\n`);
-        console.log(`  ${c.yellow}[0]${c.reset} Back to Main Menu\n`);
+const main = async () => {
+    const args = process.argv.slice(2);
+    const tools = loadTools();
 
-        const sub = (await ask(`  ${c.red}lyra/sec ❯ ${c.reset}`)).trim();
+    if (args.length > 0) {
+        const cmd = args[0].toLowerCase();
+        if (cmd === 'update') {
+            console.log(`\n  ${c.cyan}[*] Checking for updates...${c.reset}`);
+            execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
+            console.log(`  ${c.green}[✓] Lyra Toolbox is up to date!${c.reset}\n`);
+            return;
+        }
 
-        if (sub === '1') {
-            const passTool = require(path.join(rootDir, 'tools', 'sec', 'pass.js'));
-            await passTool.run(ask);
-            await pause();
-        } else if (sub === '2') {
-            const matrixTool = require(path.join(rootDir, 'tools', 'sec', 'matrix.js'));
-            await matrixTool.run();
-        } else if (sub === '3') {
-            const simTool = require(path.join(rootDir, 'tools', 'sec', 'sim.js'));
-            await simTool.run();
-            await pause();
-        } else if (sub === '4') {
-            console.log(`\n  ${c.yellow}[!] Coming soon. Run 'lyra update' later.${c.reset}`);
-            await pause();
-        } else if (sub === '0') {
+        const matched = tools.find(t => t.command === cmd);
+        if (matched) {
+            await runTool(matched, args.slice(1), null);
             return;
         } else {
-            console.log(`\n  ${c.red}[!] Invalid option. Select 0-4.${c.reset}`);
-            await pause();
-        }
-    }
-};
-
-const showSystemMenu = async () => {
-    while (true) {
-        showBanner();
-        console.log(`  ${c.magenta}${c.bold}SYSTEM & UPDATES${c.reset}\n`);
-        console.log(`  ${c.cyan}[1]${c.reset} ${c.white}Cyber System Info${c.reset}     ${c.green}[READY]${c.reset}`);
-        console.log(`      ${c.gray}Neon dashboard with RAM, CPU & storage${c.reset}`);
-        console.log(`  ${c.cyan}[2]${c.reset} ${c.white}Update Lyra Toolbox${c.reset}`);
-        console.log(`      ${c.gray}Pull latest tools from GitHub (git pull)${c.reset}\n`);
-        console.log(`  ${c.yellow}[0]${c.reset} Back to Main Menu\n`);
-
-        const sub = (await ask(`  ${c.magenta}lyra/sys ❯ ${c.reset}`)).trim();
-
-        if (sub === '1') {
-            const sysTool = require(path.join(rootDir, 'tools', 'sec', 'sysinfo.js'));
-            await sysTool.run(rootDir);
-            await pause();
-        } else if (sub === '2') {
-            await updateToolbox();
-            await pause();
-        } else if (sub === '0') {
+            console.log(`\n  ${c.red}[✗] Unknown command:${c.reset} ${cmd}`);
+            console.log(`  ${c.gray}Available:${c.reset} ${tools.map(t => t.command).join(', ')}, update\n`);
             return;
-        } else {
-            console.log(`\n  ${c.red}[!] Invalid option. Select 0-2.${c.reset}`);
-            await pause();
         }
     }
-};
 
-const showInteractiveMenu = async () => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const ask = (q) => new Promise(resolve => rl.question(q, resolve));
+
     while (true) {
-        showBanner();
-        console.log(`  ${c.bold}${c.white}SELECT A CATEGORY${c.reset}\n`);
-        console.log(`  ${c.cyan}[1]${c.reset} Web & Media Tools             ${c.green}[1 Ready]${c.reset}`);
-        console.log(`  ${c.red}[2]${c.reset} Cyber & Fun Lab ${c.red}[SEC]${c.reset}         ${c.green}[3 Ready]${c.reset}`);
-        console.log(`  ${c.magenta}[3]${c.reset} System & Updates              ${c.green}[2 Ready]${c.reset}\n`);
-        console.log(`  ${c.gray}[0]${c.reset} Exit\n`);
+        console.clear();
+        banner();
 
-        const choice = (await ask(`  ${c.cyan}${c.bold}lyra ❯ ${c.reset}`)).trim();
+        if (tools.length === 0) {
+            console.log(`  ${c.yellow}[!] No tools found in tools/ directory.${c.reset}\n`);
+        } else {
+            let currentCat = '';
+            tools.forEach((tool, idx) => {
+                if (tool.category !== currentCat) {
+                    currentCat = tool.category;
+                    console.log(`  ${c.yellow}── ${currentCat} ──────────────────────────────────────${c.reset}`);
+                }
+                console.log(`  ${c.cyan}[${idx + 1}]${c.reset} ${c.white}${tool.name.padEnd(20)}${c.reset} ${c.gray}${tool.desc}${c.reset}`);
+            });
+        }
 
-        if (choice === '1') {
-            await showWebMenu();
-        } else if (choice === '2') {
-            await showSecMenu();
-        } else if (choice === '3') {
-            await showSystemMenu();
-        } else if (choice === '0') {
-            console.log(`\n  ${c.cyan}Exiting Lyra Toolbox. Stay sharp!${c.reset}\n`);
+        console.log(`\n  ${c.green}[U]${c.reset} Update Toolbox`);
+        console.log(`  ${c.red}[0]${c.reset} Exit\n`);
+
+        const input = (await ask(`  ${c.cyan}lyra ❯ ${c.reset}`)).trim().toLowerCase();
+
+        if (input === '0' || input === 'exit' || input === 'q') {
+            console.log(`\n  ${c.gray}Goodbye!${c.reset}\n`);
             rl.close();
             break;
+        }
+
+        if (input === 'u' || input === 'update') {
+            try {
+                execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
+            } catch (e) {
+                console.log(`\n  ${c.red}[✗] Update failed:${c.reset} ${e.message}`);
+            }
+            await ask(`\n  ${c.gray}Press Enter to continue...${c.reset}`);
+            continue;
+        }
+
+        const num = parseInt(input, 10);
+        if (!isNaN(num) && num >= 1 && num <= tools.length) {
+            const selected = tools[num - 1];
+            try {
+                await runTool(selected, [], ask);
+            } catch (err) {
+                console.log(`\n  ${c.red}[✗] Tool error:${c.reset} ${err.message}`);
+            }
+            await ask(`\n  ${c.gray}Press Enter to return to menu...${c.reset}`);
         } else {
-            console.log(`\n  ${c.red}[!] Invalid choice. Enter 0, 1, 2, or 3.${c.reset}`);
-            await pause();
+            console.log(`\n  ${c.red}[!] Invalid selection.${c.reset}`);
+            await new Promise(r => setTimeout(r, 800));
         }
     }
 };
 
-// Direct CLI Command Routing
-(async () => {
-    if (!command) {
-        await showInteractiveMenu();
-        return;
-    }
-
-    rl.close();
-
-    switch (command) {
-        case 'snap': {
-            const snapTool = require(path.join(rootDir, 'tools', 'web', 'snap.js'));
-            await snapTool.run(args.slice(1));
-            break;
-        }
-        case 'pass': {
-            const passTool = require(path.join(rootDir, 'tools', 'sec', 'pass.js'));
-            await passTool.run();
-            break;
-        }
-        case 'matrix': {
-            const matrixTool = require(path.join(rootDir, 'tools', 'sec', 'matrix.js'));
-            await matrixTool.run();
-            break;
-        }
-        case 'sim': {
-            const simTool = require(path.join(rootDir, 'tools', 'sec', 'sim.js'));
-            await simTool.run();
-            break;
-        }
-        case 'sys': {
-            const sysTool = require(path.join(rootDir, 'tools', 'sec', 'sysinfo.js'));
-            await sysTool.run(rootDir);
-            break;
-        }
-        case 'list':
-            console.log(`\n  ${c.bold}${c.cyan}Available Tools — Lyra Toolbox v2.0.0${c.reset}\n`);
-            console.log(`  ${c.cyan}[WEB]${c.reset} snap    - Mobile full-page screenshot`);
-            console.log(`  ${c.red}[SEC]${c.reset} pass    - Password strength & crack-time sim`);
-            console.log(`  ${c.red}[SEC]${c.reset} matrix  - Matrix digital rain animation`);
-            console.log(`  ${c.red}[SEC]${c.reset} sim     - Safe hacker-style terminal demo`);
-            console.log(`  ${c.magenta}[SYS]${c.reset} sys     - Cyber system info dashboard\n`);
-            break;
-
-        case 'update':
-            await updateToolbox();
-            break;
-
-        case 'help':
-        case '--help':
-            console.log(`\n  ${c.bold}${c.cyan}Lyra Toolbox v2.0 Usage:${c.reset}`);
-            console.log(`    lyra              Open interactive category menu`);
-            console.log(`    lyra snap <URL>   Mobile full-page screenshot`);
-            console.log(`    lyra pass         Password strength & crack-time lab`);
-            console.log(`    lyra matrix       Start Matrix digital rain`);
-            console.log(`    lyra sim          Run safe cyber terminal simulation`);
-            console.log(`    lyra sys          Show cyber system dashboard`);
-            console.log(`    lyra list         List all available tools`);
-            console.log(`    lyra update       Pull latest updates from GitHub\n`);
-            break;
-
-        default:
-            console.log(`\n  ${c.red}[✗] Unknown command:${c.reset} '${command}'`);
-            console.log(`  ${c.gray}Type 'lyra' to open the menu or 'lyra help' for commands.${c.reset}\n`);
-            break;
-    }
-})();
+main();
