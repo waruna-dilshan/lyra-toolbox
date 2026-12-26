@@ -51,6 +51,11 @@ const runTool = async (tool, toolArgs, ask) => {
     }
 };
 
+const performUpdate = () => {
+    execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
+    try { fs.chmodSync(__filename, 0o755); } catch {}
+};
+
 const main = async () => {
     const args = process.argv.slice(2);
     const tools = loadTools();
@@ -62,7 +67,7 @@ const main = async () => {
             console.log('');
             status.info('Checking GitHub for updates...');
             try {
-                execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
+                performUpdate();
                 status.ok('Lyra Toolbox is up to date!');
             } catch (e) {
                 status.err(`Update failed: ${e.message}`);
@@ -88,7 +93,8 @@ const main = async () => {
 
     while (true) {
         console.clear();
-        banner();
+        if (typeof banner === 'function') banner();
+        else if (banner) console.log(banner);
 
         if (tools.length === 0) {
             status.warn('No tools found in tools/ directory.\n');
@@ -121,7 +127,7 @@ const main = async () => {
         if (input === 'u' || input === 'update') {
             console.log('');
             try {
-                execSync('git pull origin main', { cwd: path.join(__dirname, '..'), stdio: 'inherit' });
+                performUpdate();
                 status.ok('Update complete.');
             } catch (e) {
                 status.err(`Update failed: ${e.message}`);
