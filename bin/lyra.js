@@ -44,8 +44,9 @@ const loadTools = () => {
 };
 
 const runTool = async (tool, toolArgs, ask) => {
-    if (tool.run.length >= 2 || tool.command === 'snap' || tool.command === 'scan') {
-        await tool.run(toolArgs, ask);
+    const safeArgs = Array.isArray(toolArgs) ? toolArgs : [];
+    if (tool.run.length >= 2 || ['snap', 'scan', 'dl'].includes(tool.command)) {
+        await tool.run(safeArgs, ask);
     } else {
         await tool.run(ask);
     }
@@ -60,7 +61,7 @@ const main = async () => {
     const args = process.argv.slice(2);
     const tools = loadTools();
 
-    // Direct CLI mode: e.g., `lyra pass`, `lyra scan https://...`, `lyra update`
+    // Direct CLI mode: e.g., `lyra pass`, `lyra dl https://...`, `lyra update`
     if (args.length > 0) {
         const cmd = args[0].toLowerCase();
         if (cmd === 'update') {

@@ -2,7 +2,7 @@ const readline = require('readline');
 const path = require('path');
 const fs = require('fs');
 const { execSync, spawn } = require('child_process');
-const { c, section, status, line, progressBar } = require('../../lib/ui');
+const { c, section, status, line } = require('../../lib/ui');
 
 const createPrompter = (externalAsk) => {
     if (externalAsk) return { ask: externalAsk, close: () => {} };
@@ -56,7 +56,6 @@ const formatDuration = (sec) => {
     return `${m}:${String(s).padStart(2, '0')}`;
 };
 
-// Fetch video metadata & available formats as JSON
 const fetchInfo = (url) => new Promise((resolve, reject) => {
     const proc = spawn('yt-dlp', ['-j', '--no-playlist', '--no-warnings', url]);
     let stdout = '';
@@ -90,11 +89,9 @@ const runYtDlp = (args) => new Promise((resolve, reject) => {
     proc.on('error', reject);
 });
 
-// Build clean unique video resolution options
 const buildVideoOptions = (formats = []) => {
     const map = new Map();
 
-    // Estimate best audio size for merging with video-only streams
     const audioOnly = formats
         .filter(f => f.vcodec === 'none' && f.acodec && f.acodec !== 'none')
         .sort((a, b) => (b.abr || 0) - (a.abr || 0));
@@ -131,6 +128,13 @@ module.exports = {
         desc: 'Smart video/MP3 downloader (YT, TikTok, FB)'
     },
     run: async (args = [], externalAsk = null) => {
+        // Safety fallback if invoked with a single ask function
+        if (typeof args === 'function' && !externalAsk) {
+            externalAsk = args;
+            args = [];
+        }
+        const safeArgs = Array.isArray(args) ? args : [];
+
         const prompter = createPrompter(externalAsk);
         try {
             console.log('');
@@ -145,7 +149,7 @@ module.exports = {
                 return;
             }
 
-            let url = args.find(a => !a.startsWith('-'));
+            let url = safeArgs.find(a => typeof a === 'string' && !a.startsWith('-'));
             if (!url) {
                 url = (await prompter.ask(`  ${c.cyan}Paste video URL: ${c.reset}`)).trim();
             }
