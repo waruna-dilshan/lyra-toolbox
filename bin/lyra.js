@@ -80,7 +80,8 @@ const main = async () => {
 
     while (true) {
         console.clear();
-        banner();
+        if (typeof banner === 'function') banner();
+        else if (banner) console.log(banner);
 
         if (tools.length === 0) {
             console.log(`  ${c.yellow}[!] No tools found in tools/ directory.${c.reset}\n`);
