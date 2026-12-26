@@ -6,9 +6,7 @@
   "bin": {
     "lyra": "./bin/lyra.js"
   },
-  "dependencies": {
-    "puppeteer-core": "^23.0.0"
-  },
+  "dependencies": {},
   "author": "Lyra Intelligence",
   "license": "MIT"
 }

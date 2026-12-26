@@ -1,4 +1,3 @@
-const puppeteer = require('puppeteer-core');
 const readline = require('readline');
 const path = require('path');
 const fs = require('fs');
@@ -44,6 +43,18 @@ const createPrompter = (externalAsk) => {
 
 module.exports = {
     run: async (args, externalAsk = null) => {
+        // Optional dependency check (so the main toolbox installs fast without Chromium)
+        let puppeteer;
+        try {
+            puppeteer = require('puppeteer-core');
+        } catch (e) {
+            console.log(`\n  ${c.yellow}[!] LyraSnap requires optional component: puppeteer-core${c.reset}`);
+            console.log(`  ${c.gray}To enable screenshots, run these commands once:${c.reset}`);
+            console.log(`    ${c.cyan}pkg install tur-repo -y && pkg install chromium -y${c.reset}`);
+            console.log(`    ${c.cyan}npm install puppeteer-core${c.reset}\n`);
+            return;
+        }
+
         const rawUrl = args.find(arg => !arg.startsWith('-'));
         const url = validateUrl(rawUrl);
 
@@ -56,7 +67,9 @@ module.exports = {
 
         const executablePath = getChromiumPath();
         if (!executablePath) {
-            console.error(`\n  ${c.red}[✗] Chromium not found. Run: pkg install chromium${c.reset}\n`);
+            console.log(`\n  ${c.red}[✗] Chromium not found.${c.reset}`);
+            console.log(`  ${c.gray}To enable screenshots, run:${c.reset}`);
+            console.log(`    ${c.cyan}pkg install tur-repo -y && pkg install chromium -y${c.reset}\n`);
             return;
         }
 
